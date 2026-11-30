@@ -32,10 +32,13 @@ import io.ballerina.projects.DocumentId;
 import io.ballerina.projects.Module;
 import io.ballerina.projects.ModuleId;
 import io.ballerina.projects.PackageCompilation;
+import io.ballerina.projects.PackageId;
 import io.ballerina.projects.Project;
 import io.ballerina.projects.ProjectEnvironmentBuilder;
+import io.ballerina.projects.ProjectException;
 import io.ballerina.projects.ProjectKind;
 import io.ballerina.projects.directory.ProjectLoader;
+import io.ballerina.projects.directory.WorkspaceProject;
 import io.ballerina.tools.diagnostics.DiagnosticSeverity;
 
 import java.io.IOException;
@@ -98,6 +101,9 @@ public class OASContractGenerator {
         project = environmentBuilder != null
                 ? ProjectLoader.load(servicePath, environmentBuilder).project()
                 : ProjectLoader.load(servicePath).project();
+        if (project instanceof WorkspaceProject workspaceProject) {
+            project = getWorkspaceMemberProject(workspaceProject, servicePath);
+        }
         DiagnosticResult diagnosticsFromCodeGenAndModify = project.currentPackage().runCodeGenAndModifyPlugins();
         boolean hasErrorsFromCodeGenAndModify = diagnosticsFromCodeGenAndModify.diagnostics().stream()
                 .anyMatch(d -> DiagnosticSeverity.ERROR.equals(d.diagnosticInfo().severity()));
@@ -178,5 +184,14 @@ public class OASContractGenerator {
             ExceptionDiagnostic error = new ExceptionDiagnostic(DiagnosticMessages.OAS_CONVERTOR_115);
             this.diagnostics.add(error);
         }
+    }
+
+    private static Project getWorkspaceMemberProject(WorkspaceProject workspaceProject, Path servicePath) {
+        PackageId packageId = workspaceProject.documentId(servicePath).moduleId().packageId();
+        return workspaceProject.projects().stream()
+                .filter(memberProject -> memberProject.currentPackage().packageId().equals(packageId))
+                .findFirst()
+                .orElseThrow(() -> new ProjectException("'" + servicePath + "' does not belong to any package " +
+                        "in the workspace"));
     }
 }
